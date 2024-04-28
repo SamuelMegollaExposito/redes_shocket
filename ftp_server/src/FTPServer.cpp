@@ -32,9 +32,28 @@
 
 int define_socket_TCP(int port) {
    // Include the code for defining the socket.
-  
-  
-   return -1;
+    struct sockaddr_in local;
+    int s;
+    s = socket(AF_INET,SOCK_STREAM,0);
+
+    if(s < 0){
+        errexit("No se puede crear el socket: %s\n", strerror(errno));
+    }
+
+    memset(&local,0,sizeof(local));
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = INADDR_ANY;
+    local.sin_port = htons(port);
+
+    if(bind(s, (struct sockaddr *) &local, sizeof(local)) < 0){
+        errexit("Ni se puede hacer el bind con el puerto: %s\n", strerror(errno));
+    }
+
+    if(listen(s, 5) < 0){
+        errexit("Fallo en el listen: %\n", strerror(errno));
+    }
+
+   return s;
 }
 
 

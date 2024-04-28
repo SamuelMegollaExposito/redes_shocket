@@ -31,7 +31,7 @@
 #include <iostream>
 #include <dirent.h>
 
-#include "common.h"
+#include <common.h>
 
 #include "ClientConnection.h"
 
@@ -73,14 +73,30 @@ ClientConnection::~ClientConnection() {
 
 int connect_TCP( uint32_t address,  uint16_t  port) {
      // Implement your code to define a socket here
+     
+     struct sockaddr_in sin;
+     struct hostent *hent;
+     int s;
 
-    return -1; // You must return the socket descriptor.
+     memset(&sin, 0, sizeof(sin));
+     sin.sin_family = AF_INET;
+     sin.sin_port = htons(port);
+
+     memcpy(&sin.sin_addr, &address, sizeof(address));
+
+     s = socket(AF_INET, SOCK_STREAM, 0);
+
+     if(s < 0){
+        errexit("No se puede crear el socket: %s\n", strerror(errno));
+     }
+
+     if(connect(s, (struct sockaddr *)&sin, sizeof(sin)) < 0){
+        errexit("No se puede conectar con %d: %s\b", address, strerror(errno));
+     }
+
+    return s; // You must return the socket descriptor.
 
 }
-
-
-
-
 
 
 void ClientConnection::stop() {
@@ -118,7 +134,9 @@ void ClientConnection::WaitForRequests() {
 	    fprintf(fd, "331 User name ok, need password\n");
       }
       else if (COMMAND("PWD")) {
-	   
+	   /**Codigo implementado*/
+       fprintf(fd, "257 \".\" created\n");
+       fflush(fd);
       }
       else if (COMMAND("PASS")) {
         fscanf(fd, "%s", arg);
@@ -133,18 +151,137 @@ void ClientConnection::WaitForRequests() {
       }
       else if (COMMAND("PORT")) {
 	  // To be implemented by students
+      int h1,h2,h3,h4,p1,p2;
+
+      fscanf(fd, "%d,%d,%d,%d,%d,%d", &h1,&h2,&h3,&h4,&p1,&p2);
+      printf("(%d,%d,%d,%d,%d,%d)", h1,h2,h3,h4,p1,p2);
+
+      uint32_t address = h4 << 24 | h3 << 16 | h2 << 8 | h1;
+      uint16_t port = p1 << 8 | p2;
+
+      data_socket = connect_TCP(address, port);
+
+      fprintf(fd, "200 Command okay\n");
+      fflush(fd);
       }
+
       else if (COMMAND("PASV")) {
 	  // To be implemented by students
+
+      int s = define_socket_TCP(0);
+
+      struct sockaddr_in addr;
+      socklen_t len = sizeof(addr);
+
+      int result = getsockname(s,(struct sockaddr*)&addr,&len);
+
+      uint16_t pp = addr.sin_port;
+      int p1 = pp >> 8;
+      int p2 = pp & 0xFF;
+
+      if(result < 0){
+        fprintf(fd, "227 Entering Passive Mode (127,0,0,1,%d,%d)\n", p2, p1);
+
+        len = sizeof(addr);
+        fflush(fd);
+        return;
       }
+      data_socket = result;
+      }
+
       else if (COMMAND("STOR") ) {
-	    // To be implemented by students
+          // To be implemented by students
+          fscanf(fd,"%s", arg);
+
+          fprintf(fd,"150");
+          fflush(fd);
+          FILE *f = fopen(arg,"wb+");
+
+          if( f == NULL){
+            fprintf(fd, "125");
+            char *buffer[MAX_BUFF];
+
+            fflush(fd);
+
+            while(1){
+              int b = recv(data_socket,buffer,MAX_BUFF,0);
+              fwrite(buffer,1,b,f);
+              if(b != MAX_BUFF){
+                break;
+              }
+            }
+
+            fprintf(fd, "226");
+            fflush(fd);
+            fclose(f);
+            close(data_socket);
+            fflush(fd);
+          }
+            
+          }
+          else if (COMMAND("RETR")) {
+        // To be implemented by students
+        fscanf(fd,"%s", arg);
+        FILE *f = fopen(arg,"r");
+
+        if(f !=NULL){
+          fprintf(fd,"125");
+          fflush(fd);
+          char *buffer[MAX_BUFF];
+
+          while(1){
+            int b = fread(buffer,1,MAX_BUFF,f);
+
+            send(data_socket,buffer,b,0);
+            if(b != MAX_BUFF){
+              break;
+            }
+          }
+          fprintf(fd,"226");
+          fflush(fd);
+
+          fclose(f);
+          close(data_socket);
+        }
+        else{
+          fprintf(fd,"425");
+          fflush(fd);
+          close(data_socket);
+        }
       }
-      else if (COMMAND("RETR")) {
-	   // To be implemented by students
-      }
+
       else if (COMMAND("LIST")) {
 	   // To be implemented by students	
+        int pipefd[2];
+        int res = pipe(pipefd);
+
+        pid_t pid = fork();
+
+        char buffer[1024];
+
+        if(pid == 0){ //proceso hijo
+
+          int result = dup2(pipefd[1], STDOUT_FILENO);
+          int result2 = dup2(pipefd[1], STDERR_FILENO);
+          if(result < 0 || result2 <0){
+            return;
+          }
+          close(pipefd[1]);
+          close(pipefd[0]);
+
+          char* const args[2] = {(char*)"ls",(char*)"-1"};
+
+          execvp(args[0],args);
+        }
+        else if(pid > 0){ //proceso padre
+          read(pipefd[0],buffer,1023);
+          fprintf(fd,"%s",buffer);
+          fflush(fd);
+          WaitForRequests(); //***
+        }
+
+        fprintf(fd,"250");
+        fflush(fd);
       }
       else if (COMMAND("SYST")) {
            fprintf(fd, "215 UNIX Type: L8.\n");   
