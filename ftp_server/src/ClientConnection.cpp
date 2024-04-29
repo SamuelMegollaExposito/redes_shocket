@@ -6,7 +6,6 @@
 //              This class processes an FTP transaction.
 // 
 //****************************************************************************
-//xd
 
 
 #include <cstring>
@@ -34,7 +33,7 @@
 #include "common.h"
 
 #include "ClientConnection.h"
-#include "FTPServer.cpp"
+#include "FTPServer.h"
 
 
 
