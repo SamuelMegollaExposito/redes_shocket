@@ -1,0 +1,10 @@
+# Compilación
+/build/
+/ftp_server
+*.o
+*.d
+
+# Editores y Python
+.vscode/
+.idea/
+__pycache__/
